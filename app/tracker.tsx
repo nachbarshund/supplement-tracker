@@ -277,7 +277,7 @@ import Logo from './logo'
 
 type Cat = typeof CATS[0]
 type Item = { cat: Cat; v: Cat['v'][0]; stars: number; note: string }
-type Route = { v: 'home' } | { v: 'cat'; id: string } | { v: 'fav' } | { v: 'open' }
+type Route = { v: 'home' } | { v: 'cat'; id: string }
 
 const C = {
   bg: '#e6eff1', card: '#ffffff', ink: '#10262d', mute: '#58707a', line: '#dbe6e8',
@@ -300,17 +300,19 @@ const TIERS = [
 function parseRoute(h: string): Route {
   const p = h.replace(/^#\/?/, '').split('/')
   if (p[0] === 'kategorie' && CATS.some(c => c.id === p[1])) return { v: 'cat', id: p[1] }
-  if (p[0] === 'favoriten') return { v: 'fav' }
-  if (p[0] === 'offen') return { v: 'open' }
   return { v: 'home' }
 }
 
 const CSS = `
 *{box-sizing:border-box}
 .app{display:flex;min-height:100vh;background:${C.bg};color:${C.ink};font-family:'Hanken Grotesk',system-ui,sans-serif}
-.side{width:88px;flex-shrink:0;position:sticky;top:0;height:100vh;padding:28px 0;display:flex;flex-direction:column;align-items:center;gap:28px;background:#fff;border-radius:0 32px 32px 0}
+.side{width:272px;flex-shrink:0;position:sticky;top:0;height:100vh;overflow-y:auto;padding:24px 12px;display:flex;flex-direction:column;gap:6px;background:#fff;border-radius:0 32px 32px 0}
+.navi{display:block;padding:9px 12px;border-radius:12px;text-decoration:none;color:#10262d;font-size:14px}
+.navi:hover{background:#eef4f5}
+.navi.on{background:#10262d;color:#fff}
+.navi.on:hover{background:#10262d}
+.mtabs{display:none}
 .main{flex:1;min-width:0;padding:40px;display:flex;flex-direction:column;gap:20px;max-width:1400px}
-.bnav{display:none}
 .search{width:280px}
 .h1{font-size:40px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
@@ -325,8 +327,9 @@ button{font-family:inherit}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid ${C.teal};outline-offset:2px}
 @media (max-width:900px){
   .side{display:none}
-  .main{padding:24px 16px 120px;gap:16px}
-  .bnav{display:flex;position:fixed;left:16px;right:16px;bottom:16px;height:64px;border-radius:24px;background:#fff;box-shadow:0 8px 32px rgba(16,38,45,.14);justify-content:space-around;align-items:center;z-index:50}
+  .main{padding:16px 16px 40px;gap:16px}
+  .mtabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;margin:0 -16px;padding-left:16px;padding-right:16px;scrollbar-width:none;position:sticky;top:0;z-index:20;background:${C.bg}}
+  .mtabs a{white-space:nowrap}
   .search{width:100%}
   .stats{grid-template-columns:1fr 1fr}
   .stats>:first-child{grid-column:1/-1}
@@ -502,8 +505,7 @@ export default function TrackerApp() {
   const [rats, sR] = useState<Record<string, Record<string, number>>>({})
   const [notes, sN] = useState<Record<string, Record<string, string>>>({})
   const [route, sRoute] = useState<Route>({ v: 'home' })
-  const [cf, sCf] = useState<'all' | 'open' | 'done'>('all')
-  const [sort, sSort] = useState<'orders' | 'avg' | 'open'>('orders')
+  const [cf, sCf] = useState<'all' | 'open' | 'fav'>('all')
   const [q, sQ] = useState('')
   const [sv, sSv] = useState('idle')
   const [fresh, sFresh] = useState<Record<string, boolean>>({})
@@ -511,7 +513,7 @@ export default function TrackerApp() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    const on = () => { sRoute(parseRoute(location.hash)); window.scrollTo(0, 0) }
+    const on = () => { sRoute(parseRoute(location.hash)); sCf('all'); window.scrollTo(0, 0) }
     sRoute(parseRoute(location.hash))
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
@@ -566,13 +568,10 @@ export default function TrackerApp() {
     const r = items.filter(i => i.stars > 0)
     return { cat, items, rated: r, open: items.filter(i => i.stars === 0), avg: r.length ? r.reduce((s, i) => s + i.stars, 0) / r.length : 0, best: [...r].sort(byBest)[0] }
   })
+  const brandStats = (b: string) => stats.filter(s => s.cat.brand === b).sort((a, c) => c.cat.tu - a.cat.tu)
 
   const ql = q.trim().toLowerCase()
   const results = ql ? all.filter(i => i.v.n.toLowerCase().includes(ql) || i.cat.label.toLowerCase().includes(ql)).sort(byBest) : []
-
-  const gridStats = stats
-    .filter(s => cf === 'all' || (cf === 'open' ? s.open.length > 0 : s.rated.length > 0))
-    .sort((a, b) => sort === 'avg' ? (b.avg - a.avg) || b.cat.tu - a.cat.tu : sort === 'open' ? b.open.length - a.open.length || b.cat.tu - a.cat.tu : b.cat.tu - a.cat.tu)
 
   const pill = (active: boolean, label: string, on: () => void) => (
     <button key={label} type="button" onClick={on} aria-pressed={active}
@@ -588,37 +587,41 @@ export default function TrackerApp() {
     </>
   )
 
-  const head = (eyebrow: string, title: string, withSearch = false) => (
-    <div className="headrow" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span style={{ fontSize: 15, color: C.mute }}>{eyebrow}{saveState}</span>
-        <h1 className="h1" style={{ margin: 0, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.1 }}>{title}</h1>
-      </div>
-      {withSearch && (
-        <label className="search" style={{ display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: '0 16px', borderRadius: 14, background: '#fff', color: C.mute }}>
-          <IcoSearch />
-          <input type="search" aria-label="Produkt suchen" placeholder="Produkt suchen" value={q} onChange={e => sQ(e.target.value)}
-            style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', fontSize: 15, color: C.ink }} />
-        </label>
-      )}
-    </div>
-  )
+  const curId = route.v === 'cat' ? route.id : ''
+  const badge = (n: number) => <span style={{ background: C.openBg, color: C.openFg, borderRadius: 99, padding: '0 7px', fontSize: 11, fontWeight: 700 }}>{n}</span>
 
-  const navKey = route.v === 'cat' ? 'home' : route.v
-  const navItems = (
-    <>
-      <NavBtn href="#/" label="Kategorien" icon={<IcoGrid />} active={navKey === 'home'} />
-      <NavBtn href="#/favoriten" label="Favoriten" icon={<IcoTrophy />} active={navKey === 'fav'} />
-      <NavBtn href="#/offen" label="Offen" icon={<IcoOpen />} active={navKey === 'open'} badge={open.length} />
-    </>
-  )
+  const navCat = (s: Stat) => {
+    const on = curId === s.cat.id
+    return (
+      <a key={s.cat.id} href={`#/kategorie/${s.cat.id}`} className={`navi${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.cat.e} {s.cat.label.replace(/^(ESN|More|MORE) /, '')}</span>
+          {s.open.length === 0 ? <span style={{ color: on ? '#9be3b0' : '#1c6b34' }}>✓</span> : s.rated.length > 0 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: on ? '#fff' : C.mute, fontSize: 13 }}><StarIcon on s={12} />{fmt(s.avg)}</span> : badge(s.open.length)}
+        </div>
+        <div style={{ height: 3, borderRadius: 2, background: on ? 'rgba(255,255,255,.2)' : C.bg, marginTop: 6 }}><div style={{ width: `${s.items.length ? (s.rated.length / s.items.length) * 100 : 0}%`, height: 3, borderRadius: 2, background: on ? C.amber : C.teal }} /></div>
+      </a>
+    )
+  }
 
   let page: React.ReactNode = null
 
   if (route.v === 'home') {
+    const openTop = open.filter(() => true).sort((a, b) => b.v.c - a.v.c)
+    const showOpen = all.filter(i => i.stars === 0 || fresh[i.cat.id + '|' + i.v.n]).sort((a, b) => b.v.c - a.v.c).slice(0, 6)
+    const top = [...rated].sort(byBest).slice(0, 5)
     page = (
       <>
-        {head('Guten Tag, Christopher', 'Deine Kategorien', true)}
+        <div className="headrow" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span style={{ fontSize: 15, color: C.mute }}>Guten Tag, Christopher{saveState}</span>
+            <h1 className="h1" style={{ margin: 0, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.1 }}>Übersicht</h1>
+          </div>
+          <label className="search" style={{ display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: '0 16px', borderRadius: 14, background: '#fff', color: C.mute }}>
+            <IcoSearch />
+            <input type="search" aria-label="Produkt suchen" placeholder="Produkt suchen" value={q} onChange={e => sQ(e.target.value)}
+              style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', fontSize: 15, color: C.ink }} />
+          </label>
+        </div>
         {ql ? (
           <Card pad="20px 28px">
             <CardHead title="Suchergebnisse" meta={`${results.length} Treffer`} />
@@ -629,14 +632,9 @@ export default function TrackerApp() {
           <>
             <div className="stats">
               <Card pad="20px 24px">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontSize: 13, color: C.mute }}>Ø Bewertung</span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 40, lineHeight: 1, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>{rated.length ? fmt(avg) : '–'}</span>
-                      <StarIcon on s={24} />
-                    </div>
-                  </div>
+                <span style={{ fontSize: 13, color: C.mute }}>Ø Bewertung</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 40, lineHeight: 1.2, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>{rated.length ? fmt(avg) : '–'}</span><StarIcon on s={24} />
                 </div>
               </Card>
               <Card pad="20px 24px">
@@ -646,31 +644,33 @@ export default function TrackerApp() {
                   <Progress v={rated.length} max={all.length} />
                 </div>
               </Card>
-              <a href="#/offen" style={{ textDecoration: 'none', color: '#fff', background: `linear-gradient(135deg,${C.tealDark},${C.teal})`, borderRadius: 28, padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center' }}>
+              <section style={{ color: '#fff', background: `linear-gradient(135deg,${C.tealDark},${C.teal})`, borderRadius: 28, padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center' }}>
                 <span style={{ fontSize: 13, color: '#a8d8de' }}>Noch offen</span>
-                <span style={{ fontSize: 22, fontFamily: DISPLAY, fontWeight: 600 }}>{open.length} Produkte →</span>
-              </a>
+                <span style={{ fontSize: 22, fontFamily: DISPLAY, fontWeight: 600 }}>{openTop.length} Produkte</span>
+              </section>
             </div>
-
-            <div className="ctl" style={{ justifyContent: 'space-between' }}>
-              <div className="ctl">
-                {pill(cf === 'all', 'Alle', () => sCf('all'))}
-                {pill(cf === 'open', 'Mit offenen', () => sCf('open'))}
-                {pill(cf === 'done', 'Schon bewertet', () => sCf('done'))}
-              </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: C.mute }}>
-                Sortierung
-                <select value={sort} onChange={e => sSort(e.target.value as typeof sort)}
-                  style={{ height: 36, borderRadius: 10, border: `1px solid ${C.line}`, background: '#fff', color: C.ink, fontSize: 14, fontWeight: 600, padding: '0 10px', fontFamily: 'inherit' }}>
-                  <option value="orders">Meist bestellt</option>
-                  <option value="avg">Beste Ø</option>
-                  <option value="open">Meiste offen</option>
-                </select>
-              </label>
+            <div className="fgrid">
+              <Card pad="22px 24px">
+                <CardHead title="Als Nächstes bewerten" meta={`${open.length} offen`} />
+                {showOpen.length === 0 && <p style={{ color: C.mute, fontSize: 15 }}>Alles bewertet.</p>}
+                {showOpen.map((it, i) => <ProdRow key={it.cat.id + it.v.n} it={it} onR={onR} onN={onN} showCat first={i === 0} />)}
+              </Card>
+              <Card pad="22px 24px">
+                <CardHead title="Bestenliste" meta="Top 5" />
+                {top.length === 0 && <p style={{ color: C.mute, fontSize: 15 }}>Noch keine Bewertungen.</p>}
+                {top.map((it, i) => (
+                  <div key={it.cat.id + it.v.n} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: i ? `1px solid ${C.line}` : 'none' }}>
+                    <div style={{ width: 26, height: 26, flexShrink: 0, borderRadius: '50%', background: i === 0 ? C.amber : C.esnBg, color: i === 0 ? C.ink : C.esnFg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13 }}>{i + 1}</div>
+                    <Chip src={it.v.img} alt="" brand={it.cat.brand} size={40} />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, flexGrow: 1, minWidth: 0 }}>
+                      <span style={{ fontSize: 15, fontWeight: 600 }}>{it.v.n}</span>
+                      <span style={{ fontSize: 13, color: C.mute }}>{it.cat.label}</span>
+                    </div>
+                    <Stars v={it.stars} s={13} label="" />
+                  </div>
+                ))}
+              </Card>
             </div>
-
-            {gridStats.length === 0 && <p style={{ margin: 0, color: C.mute, fontSize: 15 }}>Keine Kategorien in diesem Filter.</p>}
-            <div className="cgrid">{gridStats.map(s => <CatCard key={s.cat.id} s={s} />)}</div>
           </>
         )}
       </>
@@ -680,31 +680,32 @@ export default function TrackerApp() {
   if (route.v === 'cat') {
     const s = stats.find(x => x.cat.id === route.id)!
     const cat = s.cat
-    const showOpen = s.items.filter(i => i.stars === 0 || fresh[cat.id + '|' + i.v.n]).sort((a, b) => b.v.c - a.v.c)
-    const tiers = TIERS.map(t => ({ ...t, list: s.items.filter(i => i.stars === t.s && !fresh[cat.id + '|' + i.v.n]).sort((a, b) => b.v.c - a.v.c) })).filter(t => t.list.length)
+    const k = (i: Item) => cat.id + '|' + i.v.n
+    const showOpen = cf === 'fav' ? [] : s.items.filter(i => i.stars === 0 || fresh[k(i)]).sort((a, b) => b.v.c - a.v.c)
+    const tiers = cf === 'open' ? [] : TIERS.filter(t => cf !== 'fav' || t.s >= 4).map(t => ({ ...t, list: s.items.filter(i => i.stars === t.s && !fresh[k(i)]).sort((a, b) => b.v.c - a.v.c) })).filter(t => t.list.length)
     page = (
       <>
-        <BackLink href="#/" label="Alle Kategorien" />
         <Card pad={0} style={{ overflow: 'hidden', display: 'flex', flexWrap: 'wrap' }}>
-          <div style={{ flex: '0 0 240px', minWidth: 200, maxWidth: '100%' }}><Cover cat={cat} h={200} /></div>
-          <div style={{ flex: 1, minWidth: 260, padding: '28px 32px', display: 'flex', flexDirection: 'column', gap: 14, justifyContent: 'center' }}>
+          <div style={{ flex: '0 0 220px', minWidth: 180, maxWidth: '100%' }}><Cover cat={cat} h={190} /></div>
+          <div style={{ flex: 1, minWidth: 260, padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 14, justifyContent: 'center' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em', color: BR[cat.brand].fg }}>{BR[cat.brand].label} · {cat.sub.toUpperCase()}</span>
               <h1 style={{ margin: 0, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em', fontSize: 34, lineHeight: 1.1 }}>{cat.label}</h1>
-              <span style={{ fontSize: 13, color: C.mute }}>{saveState}</span>
+              <span style={{ fontSize: 13, color: C.mute }}>{s.rated.length} von {s.items.length} bewertet · {s.open.length} offen{saveState}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontSize: 40, lineHeight: 1, fontFamily: DISPLAY, fontWeight: 600 }}>{s.rated.length ? fmt(s.avg) : '–'}</span><StarIcon on s={26} />
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexGrow: 1, minWidth: 160 }}>
-                <span style={{ fontSize: 14, fontWeight: 600 }}>{s.rated.length} von {s.items.length} bewertet</span>
-                <Progress v={s.rated.length} max={s.items.length} />
-              </div>
+              <div style={{ flexGrow: 1, minWidth: 160 }}><Progress v={s.rated.length} max={s.items.length} /></div>
             </div>
           </div>
         </Card>
-
+        <div className="ctl">
+          {pill(cf === 'all', 'Alle', () => sCf('all'))}
+          {pill(cf === 'open', `Offen (${s.open.length})`, () => sCf('open'))}
+          {pill(cf === 'fav', 'Favoriten', () => sCf('fav'))}
+        </div>
         {showOpen.length > 0 && (
           <Card pad="24px 28px">
             <CardHead title="Noch offen" meta={`${s.open.length} Sorten`} />
@@ -723,82 +724,43 @@ export default function TrackerApp() {
             {t.list.map((it, i) => <ProdRow key={it.v.n} it={it} onR={onR} onN={onN} first={i === 0} />)}
           </Card>
         ))}
+        {showOpen.length === 0 && tiers.length === 0 && <p style={{ margin: 0, color: C.mute, fontSize: 15 }}>Nichts in diesem Filter.</p>}
       </>
     )
   }
 
-  if (route.v === 'fav') {
-    const fav = stats.filter(s => s.rated.length > 0).sort((a, b) => b.avg - a.avg || b.rated.length - a.rated.length)
-    page = (
-      <>
-        {head('Bewertete Kategorien', 'Deine Favoriten')}
-        {fav.length === 0 && <p style={{ margin: 0, color: C.mute, fontSize: 15 }}>Noch keine Bewertungen.</p>}
-        <div className="fgrid">
-          {fav.map(s => {
-            const top = [...s.rated].sort(byBest).slice(0, 3)
-            return (
-              <Card key={s.cat.id} pad="22px 24px">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingBottom: 12 }}>
-                    <Chip src={s.cat.thumb} alt="" brand={s.cat.brand} size={44} />
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flexGrow: 1, minWidth: 0 }}>
-                      <span style={{ fontSize: 17, fontWeight: 600, fontFamily: DISPLAY, letterSpacing: '-0.01em' }}>{s.cat.label}</span>
-                      <span style={{ fontSize: 13, color: C.mute }}>{s.rated.length} von {s.items.length} bewertet</span>
-                    </div>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700, fontSize: 16 }}><StarIcon on s={16} />{fmt(s.avg)}</span>
-                  </div>
-                  {top.map((it, i) => (
-                    <div key={it.v.n} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: `1px solid ${C.line}` }}>
-                      <div style={{ width: 26, height: 26, flexShrink: 0, borderRadius: '50%', background: i === 0 ? C.amber : C.esnBg, color: i === 0 ? C.ink : C.esnFg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13 }}>{i + 1}</div>
-                      <span style={{ fontSize: 15, fontWeight: 600, flexGrow: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.v.n}</span>
-                      <Stars v={it.stars} s={13} label="" />
-                    </div>
-                  ))}
-                  <a href={`#/kategorie/${s.cat.id}`} style={{ alignSelf: 'flex-start', marginTop: 6, fontSize: 14, fontWeight: 600, color: C.teal, textDecoration: 'none' }}>Kategorie öffnen →</a>
-                </div>
-              </Card>
-            )
-          })}
-        </div>
-      </>
-    )
-  }
-
-  if (route.v === 'open') {
-    const groups = stats.map(s => ({ s, list: s.items.filter(i => i.stars === 0 || fresh[i.cat.id + '|' + i.v.n]).sort((a, b) => b.v.c - a.v.c) })).filter(g => g.list.length).sort((a, b) => b.s.open.length - a.s.open.length)
-    page = (
-      <>
-        {head(`${open.length} Produkte warten`, 'Noch nicht bewertet')}
-        {groups.length === 0 && <p style={{ margin: 0, color: C.mute, fontSize: 15 }}>Alles bewertet.</p>}
-        {groups.map(g => (
-          <Card key={g.s.cat.id} pad="22px 28px">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <a href={`#/kategorie/${g.s.cat.id}`} style={{ display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: C.ink }}>
-                <Chip src={g.s.cat.thumb} alt="" brand={g.s.cat.brand} size={36} />
-                <h2 style={{ margin: 0, fontSize: 18, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>{g.s.cat.label}</h2>
-              </a>
-              <span style={{ fontSize: 14, color: C.mute }}>{g.s.open.length} offen</span>
-            </div>
-            {g.list.map((it, i) => <ProdRow key={it.v.n} it={it} onR={onR} onN={onN} first={i === 0} />)}
-          </Card>
-        ))}
-      </>
-    )
-  }
-
+  const overviewOn = route.v === 'home'
   return (
     <div className="app">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <aside className="side">
-        <Logo />
-        <nav style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label="Navigation">{navItems}</nav>
-        <div style={{ marginTop: 'auto' }}><NavBtn href="/login" label="Sperren" icon={<IcoLock />} /></div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '0 8px 14px' }}>
+          <Logo />
+          <span style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 17, letterSpacing: '-0.02em' }}>Supplement Ratings</span>
+        </div>
+        <nav style={{ display: 'flex', flexDirection: 'column', gap: 2 }} aria-label="Kategorien">
+          <a href="#/" className={`navi${overviewOn ? ' on' : ''}`} aria-current={overviewOn ? 'page' : undefined}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span>📊 Übersicht</span>{open.length > 0 && badge(open.length)}</div>
+          </a>
+          {(['more', 'esn'] as const).map(b => (
+            <div key={b} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', color: C.mute, padding: '14px 12px 4px' }}>{BR[b].label}</div>
+              {brandStats(b).map(navCat)}
+            </div>
+          ))}
+        </nav>
+        <a href="/login" className="navi" style={{ marginTop: 'auto', color: C.mute, display: 'flex', alignItems: 'center', gap: 10 }}><IcoLock />Sperren</a>
       </aside>
-      <main className="main">{page}</main>
-      <nav className="bnav" aria-label="Navigation">
-        {navItems}
-        <NavBtn href="/login" label="Sperren" icon={<IcoLock />} />
-      </nav>
+      <main className="main">
+        <nav className="mtabs" aria-label="Kategorien">
+          <a href="#/" className={`navi${overviewOn ? ' on' : ''}`} style={{ background: overviewOn ? C.ink : '#fff', borderRadius: 999, padding: '8px 14px' }}>📊 Übersicht</a>
+          {[...brandStats('more'), ...brandStats('esn')].map(s => {
+            const on = curId === s.cat.id
+            return <a key={s.cat.id} href={`#/kategorie/${s.cat.id}`} className={`navi${on ? ' on' : ''}`} style={{ background: on ? C.ink : '#fff', borderRadius: 999, padding: '8px 14px', color: on ? '#fff' : C.ink }}>{s.cat.e} {s.cat.label.replace(/^(ESN|More|MORE) /, '')}{s.open.length > 0 && <span style={{ marginLeft: 6, color: on ? C.amber : C.openFg, fontWeight: 700 }}>{s.open.length}</span>}</a>
+          })}
+        </nav>
+        {page}
+      </main>
     </div>
   )
 }
