@@ -597,7 +597,7 @@ export default function TrackerApp() {
       <a key={s.cat.id} href={`#/kategorie/${s.cat.id}`} className={`navi${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.cat.e} {s.cat.label.replace(/^(ESN|More|MORE) /, '')}</span>
-          {s.open.length === 0 ? <span style={{ color: on ? '#9be3b0' : '#1c6b34' }}>✓</span> : badge(s.open.length)}
+          {s.open.length > 0 && badge(s.open.length)}
         </div>
       </a>
     )
