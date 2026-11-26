@@ -312,12 +312,12 @@ const CSS = `
 .navi.on{background:#10262d;color:#fff}
 .navi.on:hover{background:#10262d}
 .mtabs{display:none}
-.main{flex:1;min-width:0;padding:40px;display:flex;flex-direction:column;gap:20px;max-width:1400px}
+.main{flex:1;min-width:0;padding:40px;display:flex;flex-direction:column;gap:20px;max-width:2000px}
 .search{width:280px}
 .h1{font-size:40px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
-.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;align-items:start}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .prow{display:flex;align-items:center;gap:14px}
 .pnote{margin-left:62px}
