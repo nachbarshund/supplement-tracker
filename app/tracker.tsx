@@ -277,6 +277,7 @@ import Logo from './logo'
 
 type Cat = typeof CATS[0]
 type Item = { cat: Cat; v: Cat['v'][0]; stars: number; note: string }
+type Route = { v: 'home' } | { v: 'cat'; id: string } | { v: 'fav' } | { v: 'open' }
 
 const C = {
   bg: '#e6eff1', card: '#ffffff', ink: '#10262d', mute: '#58707a', line: '#dbe6e8',
@@ -292,34 +293,45 @@ const DISPLAY = "'Bricolage Grotesque',Georgia,sans-serif"
 const STAR = 'M12 3.5l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 17l-5.4 3 1.2-6L3.3 9.8l6.1-.7z'
 const LS = 'supplement-ratings-v1'
 const fmt = (n: number) => n.toFixed(1).replace('.', ',')
+const TIERS = [
+  { s: 5, t: 'Lieblinge' }, { s: 4, t: 'Sehr gut' }, { s: 3, t: 'Okay' }, { s: 2, t: 'Eher nicht' }, { s: 1, t: 'Nie wieder' },
+]
+
+function parseRoute(h: string): Route {
+  const p = h.replace(/^#\/?/, '').split('/')
+  if (p[0] === 'kategorie' && CATS.some(c => c.id === p[1])) return { v: 'cat', id: p[1] }
+  if (p[0] === 'favoriten') return { v: 'fav' }
+  if (p[0] === 'offen') return { v: 'open' }
+  return { v: 'home' }
+}
 
 const CSS = `
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
-#start,#bestenliste,#produkte{scroll-margin-top:16px}
 .app{display:flex;min-height:100vh;background:${C.bg};color:${C.ink};font-family:'Hanken Grotesk',system-ui,sans-serif}
 .side{width:88px;flex-shrink:0;position:sticky;top:0;height:100vh;padding:28px 0;display:flex;flex-direction:column;align-items:center;gap:28px;background:#fff;border-radius:0 32px 32px 0}
-.main{flex:1;min-width:0;padding:40px;display:flex;flex-direction:column;gap:16px}
-.row2{display:flex;gap:16px}
-.row2>.grow{flex:1;min-width:0}
-.hero-chips{position:absolute;right:32px;top:40px;display:flex;flex-direction:column;gap:12px;align-items:flex-end}
-.groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:48px;row-gap:24px}
+.main{flex:1;min-width:0;padding:40px;display:flex;flex-direction:column;gap:20px;max-width:1400px}
 .bnav{display:none}
 .search{width:280px}
 .h1{font-size:40px}
-.pills{display:flex;gap:8px;flex-wrap:wrap}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .prow{display:flex;align-items:center;gap:14px}
 .pnote{margin-left:62px}
+.catlink{transition:transform .15s ease}
+.catlink:hover{transform:translateY(-2px)}
 button{font-family:inherit}
-button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid ${C.teal};outline-offset:2px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid ${C.teal};outline-offset:2px}
 @media (max-width:900px){
   .side{display:none}
-  .main{padding:24px 16px 120px;gap:14px}
-  .row2{flex-direction:column}
-  .hero-chips{display:none}
-  .groups{grid-template-columns:1fr}
+  .main{padding:24px 16px 120px;gap:16px}
   .bnav{display:flex;position:fixed;left:16px;right:16px;bottom:16px;height:64px;border-radius:24px;background:#fff;box-shadow:0 8px 32px rgba(16,38,45,.14);justify-content:space-around;align-items:center;z-index:50}
   .search{width:100%}
+  .stats{grid-template-columns:1fr 1fr}
+  .stats>:first-child{grid-column:1/-1}
+  .cgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .fgrid{grid-template-columns:1fr}
   .prow{flex-wrap:wrap;row-gap:10px}
   .prow-stars{flex-basis:100%;display:flex!important;justify-content:space-between}
   .prow-stars button{flex:1;justify-content:center;padding:8px 0!important;margin:0!important}
@@ -328,6 +340,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid ${C.t
   .h1{font-size:30px}
   .headrow{flex-direction:column;align-items:stretch!important;gap:16px}
 }
+@media (max-width:420px){.cgrid{grid-template-columns:1fr}}
 `
 
 function StarIcon({ on, s = 14 }: { on: boolean; s?: number }) {
@@ -375,6 +388,17 @@ function Chip({ src, alt, brand, size = 48 }: { src?: string; alt: string; brand
   )
 }
 
+function Cover({ cat, h, radius = 0 }: { cat: Cat; h: number; radius?: number }) {
+  const [err, setErr] = useState(false)
+  const b = BR[cat.brand]
+  if (cat.hero && !err) {
+    return <img src={cat.hero} alt="" onError={() => setErr(true)} style={{ width: '100%', height: h, objectFit: 'cover', display: 'block', borderRadius: radius, background: C.bg }} />
+  }
+  return (
+    <div aria-hidden="true" style={{ width: '100%', height: h, borderRadius: radius, background: b.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: Math.min(56, h * 0.42) }}>{cat.e}</div>
+  )
+}
+
 function Card({ children, pad = 28, style }: { children: React.ReactNode; pad?: number | string; style?: React.CSSProperties }) {
   return <section style={{ background: C.card, borderRadius: 28, padding: pad, ...style }}>{children}</section>
 }
@@ -389,16 +413,24 @@ function CardHead({ title, meta }: { title: string; meta?: string }) {
 }
 
 const ico = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true }
-const IcoHome = () => <svg {...ico}><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" /></svg>
 const IcoGrid = () => <svg {...ico}><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></svg>
 const IcoTrophy = () => <svg {...ico}><path d="M8 4h8v5a4 4 0 0 1-8 0z" /><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M10 17h4" /></svg>
+const IcoOpen = () => <svg {...ico}><circle cx="12" cy="12" r="8" /><path d="M12 8v4l2.5 2.5" /></svg>
 const IcoLock = () => <svg {...ico}><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M15 8l4 4-4 4M19 12H9" /></svg>
 const IcoSearch = () => <svg {...ico} width={18} height={18}><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></svg>
+const IcoBack = () => <svg {...ico} width={18} height={18}><path d="M15 6l-6 6 6 6" /></svg>
 
-function NavBtn({ href, label, icon, active, onClick }: { href: string; label: string; icon: React.ReactNode; active?: boolean; onClick?: () => void }) {
+function NavBtn({ href, label, icon, active, badge }: { href: string; label: string; icon: React.ReactNode; active?: boolean; badge?: number }) {
   return (
-    <a href={href} aria-label={label} aria-current={active ? 'page' : undefined} onClick={onClick} style={{ width: 48, height: 48, borderRadius: 16, background: active ? C.ink : 'transparent', color: active ? '#fff' : C.mute, display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}>{icon}</a>
+    <a href={href} aria-label={label} aria-current={active ? 'page' : undefined} style={{ position: 'relative', width: 48, height: 48, borderRadius: 16, background: active ? C.ink : 'transparent', color: active ? '#fff' : C.mute, display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}>
+      {icon}
+      {!!badge && <span style={{ position: 'absolute', top: 2, right: 0, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: C.amber, color: C.ink, fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{badge}</span>}
+    </a>
   )
+}
+
+function Progress({ v, max, color = C.teal, h = 8 }: { v: number; max: number; color?: string; h?: number }) {
+  return <div style={{ height: h, borderRadius: h / 2, background: C.bg, overflow: 'hidden' }}><div style={{ width: `${max ? (v / max) * 100 : 0}%`, height: h, borderRadius: h / 2, background: color }} /></div>
 }
 
 function RateInline({ onR, label }: { onR: (x: number) => void; label: string }) {
@@ -410,54 +442,80 @@ function RateInline({ onR, label }: { onR: (x: number) => void; label: string })
   )
 }
 
-function Group({ cat, items, onR, onN, forceOpen }: { cat: Cat; items: Item[]; onR: (ci: string, vn: string, x: number) => void; onN: (ci: string, vn: string, x: string) => void; forceOpen: boolean }) {
-  const [all, setAll] = useState(false)
-  const LIM = 6
-  const shown = all || forceOpen ? items : items.slice(0, LIM)
-  const b = BR[cat.brand]
+function ProdRow({ it, onR, onN, showCat, first }: { it: Item; onR: (ci: string, vn: string, x: number) => void; onN: (ci: string, vn: string, x: string) => void; showCat?: boolean; first?: boolean }) {
+  const last = LAST_ORDER[it.cat.id]?.[it.v.n]
   return (
-    <div style={{ display: 'flex', flexDirection: 'column' }}>
-      <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: C.mute, paddingBottom: 4, textTransform: 'uppercase' }}>
-        {cat.label} <span style={{ fontWeight: 500, letterSpacing: 0 }}>· {cat.tu} bestellt</span>
-      </div>
-      {shown.map((it, i) => (
-        <div key={it.v.n} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 0', borderTop: i ? `1px solid ${C.line}` : 'none' }}>
-          <div className="prow">
-            <Chip src={it.v.img} alt={it.v.n} brand={cat.brand} />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flexGrow: 1, minWidth: 0 }}>
-              <span style={{ fontSize: 15, fontWeight: 600 }}>{it.v.n}</span>
-              <span style={{ fontSize: 13, color: C.mute }}>{b.label} · ×{it.v.c}{LAST_ORDER[cat.id]?.[it.v.n] && <span style={{ fontSize: 12, opacity: 0.75 }}> · zuletzt bestellt {fmtOrder(LAST_ORDER[cat.id][it.v.n])}</span>}</span>
-            </div>
-            {it.stars === 0 && <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 999, background: C.openBg, color: C.openFg }}>Offen</span>}
-            <Stars className="prow-stars" v={it.stars} s={16} on={x => onR(cat.id, it.v.n, x)} label={`${it.v.n} bewerten`} />
-          </div>
-          {it.stars > 0 && (
-            <input className="pnote" aria-label={`Notiz zu ${it.v.n}`} placeholder="Notiz…" value={it.note} onChange={e => onN(cat.id, it.v.n, e.target.value)}
-              style={{ background: C.bg, border: 'none', borderRadius: 10, color: C.ink, fontSize: 14, padding: '9px 12px' }} />
-          )}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 0', borderTop: first ? 'none' : `1px solid ${C.line}` }}>
+      <div className="prow">
+        <Chip src={it.v.img} alt={it.v.n} brand={it.cat.brand} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flexGrow: 1, minWidth: 0 }}>
+          <span style={{ fontSize: 15, fontWeight: 600 }}>{it.v.n}</span>
+          <span style={{ fontSize: 13, color: C.mute }}>
+            {showCat ? `${it.cat.label} · ` : ''}×{it.v.c}{last && <span style={{ fontSize: 12, opacity: 0.75 }}> · zuletzt {fmtOrder(last)}</span>}
+          </span>
         </div>
-      ))}
-      {!forceOpen && items.length > LIM && (
-        <button type="button" onClick={() => setAll(a => !a)}
-          style={{ alignSelf: 'flex-start', marginTop: 6, border: 'none', background: 'none', color: C.teal, fontSize: 14, fontWeight: 600, cursor: 'pointer', padding: '6px 0' }}>
-          {all ? 'Weniger anzeigen' : `Alle ${items.length} Sorten anzeigen`}
-        </button>
+        <Stars className="prow-stars" v={it.stars} s={18} on={x => onR(it.cat.id, it.v.n, x)} label={`${it.v.n} bewerten`} />
+      </div>
+      {it.stars > 0 && (
+        <input className="pnote" aria-label={`Notiz zu ${it.v.n}`} placeholder="Notiz…" value={it.note} onChange={e => onN(it.cat.id, it.v.n, e.target.value)}
+          style={{ background: C.bg, border: 'none', borderRadius: 10, color: C.ink, fontSize: 14, padding: '9px 12px' }} />
       )}
     </div>
   )
 }
 
+type Stat = { cat: Cat; items: Item[]; rated: Item[]; open: Item[]; avg: number; best?: Item }
+
+function CatCard({ s }: { s: Stat }) {
+  const { cat, items, rated, open, avg, best } = s
+  const done = open.length === 0
+  return (
+    <a href={`#/kategorie/${cat.id}`} className="catlink" style={{ display: 'flex', flexDirection: 'column', background: '#fff', borderRadius: 24, overflow: 'hidden', textDecoration: 'none', color: C.ink }}>
+      <div style={{ position: 'relative' }}>
+        <Cover cat={cat} h={120} />
+        <span style={{ position: 'absolute', left: 12, top: 12, fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', padding: '4px 10px', borderRadius: 999, background: 'rgba(255,255,255,.92)', color: BR[cat.brand].fg }}>{BR[cat.brand].label}</span>
+        <span style={{ position: 'absolute', right: 12, top: 12, fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 999, background: done ? '#d9f0e0' : C.openBg, color: done ? '#1c6b34' : C.openFg }}>
+          {done ? '✓ fertig' : `${open.length} offen`}
+        </span>
+      </div>
+      <div style={{ padding: '16px 18px 18px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={{ fontSize: 17, fontWeight: 600, fontFamily: DISPLAY, letterSpacing: '-0.01em', lineHeight: 1.2 }}>{cat.label}</span>
+          <span style={{ fontSize: 13, color: C.mute }}>{cat.sub}</span>
+        </div>
+        <Progress v={rated.length} max={items.length} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, color: C.mute }}>
+          <span>{rated.length} von {items.length} bewertet</span>
+          {rated.length > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: C.ink, fontWeight: 700 }}><StarIcon on s={14} />{fmt(avg)}</span>}
+        </div>
+        {best && <div style={{ fontSize: 13, color: C.mute, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>🏆 <span style={{ color: C.ink, fontWeight: 600 }}>{best.v.n}</span></div>}
+      </div>
+    </a>
+  )
+}
+
+function BackLink({ href, label }: { href: string; label: string }) {
+  return <a href={href} style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600, color: C.teal, textDecoration: 'none' }}><IcoBack />{label}</a>
+}
+
 export default function TrackerApp() {
   const [rats, sR] = useState<Record<string, Record<string, number>>>({})
   const [notes, sN] = useState<Record<string, Record<string, string>>>({})
-  const [filter, sF] = useState<'all' | 'open' | 'esn' | 'more'>('all')
+  const [route, sRoute] = useState<Route>({ v: 'home' })
+  const [cf, sCf] = useState<'all' | 'open' | 'done'>('all')
+  const [sort, sSort] = useState<'orders' | 'avg' | 'open'>('orders')
   const [q, sQ] = useState('')
   const [sv, sSv] = useState('idle')
-  const [base, sBase] = useState<Record<string, Record<string, number>> | null>(null)
-  const [nav, sNav] = useState('start')
   const [fresh, sFresh] = useState<Record<string, boolean>>({})
   const freshT = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    const on = () => { sRoute(parseRoute(location.hash)); window.scrollTo(0, 0) }
+    sRoute(parseRoute(location.hash))
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
 
   useEffect(() => {
     let local: { ratings?: any; notes?: any } = {}
@@ -467,25 +525,10 @@ export default function TrackerApp() {
       const useLocal = !has(d.ratings) && has(local.ratings)
       const r = useLocal ? local.ratings : d.ratings || {}
       const n = useLocal ? local.notes || {} : d.notes || {}
-      sR(r); sN(n); sBase(r)
+      sR(r); sN(n)
       if (d.persistent === false) sSv('nopersist')
       if (useLocal) save(r, n)
-    }).catch(() => { sR(local.ratings || {}); sN(local.notes || {}); sBase(local.ratings || {}); sSv('error') })
-  }, [])
-
-  useEffect(() => {
-    const ids = ['start', 'bestenliste', 'produkte']
-    const onScroll = () => {
-      let cur = ids[0]
-      for (const id of ids) {
-        const el = document.getElementById(id)
-        if (el && el.getBoundingClientRect().top <= window.innerHeight * 0.4) cur = id
-      }
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = ids[ids.length - 1]
-      sNav(cur)
-    }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    }).catch(() => { sR(local.ratings || {}); sN(local.notes || {}); sSv('error') })
   }, [])
 
   const save = useCallback((r: typeof rats, n: typeof notes) => {
@@ -514,173 +557,246 @@ export default function TrackerApp() {
 
   const all: Item[] = CATS.flatMap(cat => cat.v.map(v => ({ cat, v, stars: (rats[cat.id] || {})[v.n] || 0, note: (notes[cat.id] || {})[v.n] || '' })))
   const rated = all.filter(i => i.stars > 0)
-  const open = all.filter(i => i.stars === 0).sort((a, b) => b.v.c - a.v.c)
+  const open = all.filter(i => i.stars === 0)
   const avg = rated.length ? rated.reduce((s, i) => s + i.stars, 0) / rated.length : 0
-  const brandAvg = (b: string) => { const r = rated.filter(i => i.cat.brand === b); return r.length ? r.reduce((s, i) => s + i.stars, 0) / r.length : 0 }
-  const cardOpen = all.filter(i => i.stars === 0 || fresh[i.cat.id + '|' + i.v.n])
-    .sort((a, b) => b.v.c - a.v.c)
-  const top = [...rated].sort((a, b) => b.stars - a.stars || b.v.c - a.v.c).slice(0, 3)
-  const tot = CATS.reduce((s, c) => s + c.tu, 0)
+  const byBest = (a: Item, b: Item) => b.stars - a.stars || b.v.c - a.v.c
+
+  const stats: Stat[] = CATS.map(cat => {
+    const items = all.filter(i => i.cat.id === cat.id)
+    const r = items.filter(i => i.stars > 0)
+    return { cat, items, rated: r, open: items.filter(i => i.stars === 0), avg: r.length ? r.reduce((s, i) => s + i.stars, 0) / r.length : 0, best: [...r].sort(byBest)[0] }
+  })
 
   const ql = q.trim().toLowerCase()
-  const groups = [...CATS].sort((a, b) => b.tu - a.tu).map(cat => ({
-    cat,
-    items: all.filter(i => i.cat.id === cat.id
-      && (filter === 'all' || (filter === 'open' ? ((base ? (base[cat.id] || {})[i.v.n] || 0 : i.stars) === 0) : cat.brand === filter))
-      && (!ql || i.v.n.toLowerCase().includes(ql) || cat.label.toLowerCase().includes(ql)))
-      .sort((a, b) => b.v.c - a.v.c),
-  })).filter(g => g.items.length)
-  const colA = groups.filter((_, i) => i % 2 === 0), colB = groups.filter((_, i) => i % 2 === 1)
+  const results = ql ? all.filter(i => i.v.n.toLowerCase().includes(ql) || i.cat.label.toLowerCase().includes(ql)).sort(byBest) : []
 
-  const pill = (k: typeof filter, label: string) => (
-    <button key={k} type="button" onClick={() => sF(k)} aria-pressed={filter === k}
-      style={{ height: 36, padding: '0 16px', borderRadius: 999, border: `1px solid ${filter === k ? C.ink : C.line}`, background: filter === k ? C.ink : '#fff', color: filter === k ? '#fff' : C.ink, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>{label}</button>
+  const gridStats = stats
+    .filter(s => cf === 'all' || (cf === 'open' ? s.open.length > 0 : s.rated.length > 0))
+    .sort((a, b) => sort === 'avg' ? (b.avg - a.avg) || b.cat.tu - a.cat.tu : sort === 'open' ? b.open.length - a.open.length || b.cat.tu - a.cat.tu : b.cat.tu - a.cat.tu)
+
+  const pill = (active: boolean, label: string, on: () => void) => (
+    <button key={label} type="button" onClick={on} aria-pressed={active}
+      style={{ height: 36, padding: '0 16px', borderRadius: 999, border: `1px solid ${active ? C.ink : C.line}`, background: active ? C.ink : '#fff', color: active ? '#fff' : C.ink, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>{label}</button>
   )
-  const gotoList = () => { sF('open'); document.getElementById('produkte')?.scrollIntoView({ behavior: 'smooth' }) }
+
+  const saveState = (
+    <>
+      {sv === 'saving' && <span style={{ marginLeft: 10, color: C.openFg }}>Speichert…</span>}
+      {sv === 'saved' && <span style={{ marginLeft: 10, color: C.teal }}>✓ Gespeichert</span>}
+      {sv === 'error' && <span style={{ marginLeft: 10, color: '#b3261e' }}>Server-Speichern fehlgeschlagen (nur in diesem Browser gesichert)</span>}
+      {sv === 'nopersist' && <span style={{ marginLeft: 10, color: '#b3261e' }}>Kein dauerhafter Speicher konfiguriert (nur in diesem Browser gesichert)</span>}
+    </>
+  )
+
+  const head = (eyebrow: string, title: string, withSearch = false) => (
+    <div className="headrow" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <span style={{ fontSize: 15, color: C.mute }}>{eyebrow}{saveState}</span>
+        <h1 className="h1" style={{ margin: 0, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.1 }}>{title}</h1>
+      </div>
+      {withSearch && (
+        <label className="search" style={{ display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: '0 16px', borderRadius: 14, background: '#fff', color: C.mute }}>
+          <IcoSearch />
+          <input type="search" aria-label="Produkt suchen" placeholder="Produkt suchen" value={q} onChange={e => sQ(e.target.value)}
+            style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', fontSize: 15, color: C.ink }} />
+        </label>
+      )}
+    </div>
+  )
+
+  const navKey = route.v === 'cat' ? 'home' : route.v
+  const navItems = (
+    <>
+      <NavBtn href="#/" label="Kategorien" icon={<IcoGrid />} active={navKey === 'home'} />
+      <NavBtn href="#/favoriten" label="Favoriten" icon={<IcoTrophy />} active={navKey === 'fav'} />
+      <NavBtn href="#/offen" label="Offen" icon={<IcoOpen />} active={navKey === 'open'} badge={open.length} />
+    </>
+  )
+
+  let page: React.ReactNode = null
+
+  if (route.v === 'home') {
+    page = (
+      <>
+        {head('Guten Tag, Christopher', 'Deine Kategorien', true)}
+        {ql ? (
+          <Card pad="20px 28px">
+            <CardHead title="Suchergebnisse" meta={`${results.length} Treffer`} />
+            {results.length === 0 && <p style={{ color: C.mute, fontSize: 15 }}>Keine Treffer.</p>}
+            {results.map((it, i) => <ProdRow key={it.cat.id + it.v.n} it={it} onR={onR} onN={onN} showCat first={i === 0} />)}
+          </Card>
+        ) : (
+          <>
+            <div className="stats">
+              <Card pad="20px 24px">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={{ fontSize: 13, color: C.mute }}>Ø Bewertung</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 40, lineHeight: 1, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>{rated.length ? fmt(avg) : '–'}</span>
+                      <StarIcon on s={24} />
+                    </div>
+                  </div>
+                </div>
+              </Card>
+              <Card pad="20px 24px">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <span style={{ fontSize: 13, color: C.mute }}>Bewertet</span>
+                  <span style={{ fontSize: 22, fontFamily: DISPLAY, fontWeight: 600 }}>{rated.length} <span style={{ color: C.mute, fontSize: 16 }}>/ {all.length}</span></span>
+                  <Progress v={rated.length} max={all.length} />
+                </div>
+              </Card>
+              <a href="#/offen" style={{ textDecoration: 'none', color: '#fff', background: `linear-gradient(135deg,${C.tealDark},${C.teal})`, borderRadius: 28, padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center' }}>
+                <span style={{ fontSize: 13, color: '#a8d8de' }}>Noch offen</span>
+                <span style={{ fontSize: 22, fontFamily: DISPLAY, fontWeight: 600 }}>{open.length} Produkte →</span>
+              </a>
+            </div>
+
+            <div className="ctl" style={{ justifyContent: 'space-between' }}>
+              <div className="ctl">
+                {pill(cf === 'all', 'Alle', () => sCf('all'))}
+                {pill(cf === 'open', 'Mit offenen', () => sCf('open'))}
+                {pill(cf === 'done', 'Schon bewertet', () => sCf('done'))}
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: C.mute }}>
+                Sortierung
+                <select value={sort} onChange={e => sSort(e.target.value as typeof sort)}
+                  style={{ height: 36, borderRadius: 10, border: `1px solid ${C.line}`, background: '#fff', color: C.ink, fontSize: 14, fontWeight: 600, padding: '0 10px', fontFamily: 'inherit' }}>
+                  <option value="orders">Meist bestellt</option>
+                  <option value="avg">Beste Ø</option>
+                  <option value="open">Meiste offen</option>
+                </select>
+              </label>
+            </div>
+
+            {gridStats.length === 0 && <p style={{ margin: 0, color: C.mute, fontSize: 15 }}>Keine Kategorien in diesem Filter.</p>}
+            <div className="cgrid">{gridStats.map(s => <CatCard key={s.cat.id} s={s} />)}</div>
+          </>
+        )}
+      </>
+    )
+  }
+
+  if (route.v === 'cat') {
+    const s = stats.find(x => x.cat.id === route.id)!
+    const cat = s.cat
+    const showOpen = s.items.filter(i => i.stars === 0 || fresh[cat.id + '|' + i.v.n]).sort((a, b) => b.v.c - a.v.c)
+    const tiers = TIERS.map(t => ({ ...t, list: s.items.filter(i => i.stars === t.s && !fresh[cat.id + '|' + i.v.n]).sort((a, b) => b.v.c - a.v.c) })).filter(t => t.list.length)
+    page = (
+      <>
+        <BackLink href="#/" label="Alle Kategorien" />
+        <Card pad={0} style={{ overflow: 'hidden', display: 'flex', flexWrap: 'wrap' }}>
+          <div style={{ flex: '0 0 240px', minWidth: 200, maxWidth: '100%' }}><Cover cat={cat} h={200} /></div>
+          <div style={{ flex: 1, minWidth: 260, padding: '28px 32px', display: 'flex', flexDirection: 'column', gap: 14, justifyContent: 'center' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em', color: BR[cat.brand].fg }}>{BR[cat.brand].label} · {cat.sub.toUpperCase()}</span>
+              <h1 style={{ margin: 0, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em', fontSize: 34, lineHeight: 1.1 }}>{cat.label}</h1>
+              <span style={{ fontSize: 13, color: C.mute }}>{saveState}</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 40, lineHeight: 1, fontFamily: DISPLAY, fontWeight: 600 }}>{s.rated.length ? fmt(s.avg) : '–'}</span><StarIcon on s={26} />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexGrow: 1, minWidth: 160 }}>
+                <span style={{ fontSize: 14, fontWeight: 600 }}>{s.rated.length} von {s.items.length} bewertet</span>
+                <Progress v={s.rated.length} max={s.items.length} />
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        {showOpen.length > 0 && (
+          <Card pad="24px 28px">
+            <CardHead title="Noch offen" meta={`${s.open.length} Sorten`} />
+            {showOpen.map((it, i) => <ProdRow key={it.v.n} it={it} onR={onR} onN={onN} first={i === 0} />)}
+          </Card>
+        )}
+        {tiers.map(t => (
+          <Card key={t.s} pad="24px 28px">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <Stars v={t.s} s={16} label="" />
+                <h2 style={{ margin: 0, fontSize: 18, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>{t.t}</h2>
+              </div>
+              <span style={{ fontSize: 14, color: C.mute }}>{t.list.length}</span>
+            </div>
+            {t.list.map((it, i) => <ProdRow key={it.v.n} it={it} onR={onR} onN={onN} first={i === 0} />)}
+          </Card>
+        ))}
+      </>
+    )
+  }
+
+  if (route.v === 'fav') {
+    const fav = stats.filter(s => s.rated.length > 0).sort((a, b) => b.avg - a.avg || b.rated.length - a.rated.length)
+    page = (
+      <>
+        {head('Bewertete Kategorien', 'Deine Favoriten')}
+        {fav.length === 0 && <p style={{ margin: 0, color: C.mute, fontSize: 15 }}>Noch keine Bewertungen.</p>}
+        <div className="fgrid">
+          {fav.map(s => {
+            const top = [...s.rated].sort(byBest).slice(0, 3)
+            return (
+              <Card key={s.cat.id} pad="22px 24px">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingBottom: 12 }}>
+                    <Chip src={s.cat.thumb} alt="" brand={s.cat.brand} size={44} />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flexGrow: 1, minWidth: 0 }}>
+                      <span style={{ fontSize: 17, fontWeight: 600, fontFamily: DISPLAY, letterSpacing: '-0.01em' }}>{s.cat.label}</span>
+                      <span style={{ fontSize: 13, color: C.mute }}>{s.rated.length} von {s.items.length} bewertet</span>
+                    </div>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700, fontSize: 16 }}><StarIcon on s={16} />{fmt(s.avg)}</span>
+                  </div>
+                  {top.map((it, i) => (
+                    <div key={it.v.n} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: `1px solid ${C.line}` }}>
+                      <div style={{ width: 26, height: 26, flexShrink: 0, borderRadius: '50%', background: i === 0 ? C.amber : C.esnBg, color: i === 0 ? C.ink : C.esnFg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13 }}>{i + 1}</div>
+                      <span style={{ fontSize: 15, fontWeight: 600, flexGrow: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.v.n}</span>
+                      <Stars v={it.stars} s={13} label="" />
+                    </div>
+                  ))}
+                  <a href={`#/kategorie/${s.cat.id}`} style={{ alignSelf: 'flex-start', marginTop: 6, fontSize: 14, fontWeight: 600, color: C.teal, textDecoration: 'none' }}>Kategorie öffnen →</a>
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+      </>
+    )
+  }
+
+  if (route.v === 'open') {
+    const groups = stats.map(s => ({ s, list: s.items.filter(i => i.stars === 0 || fresh[i.cat.id + '|' + i.v.n]).sort((a, b) => b.v.c - a.v.c) })).filter(g => g.list.length).sort((a, b) => b.s.open.length - a.s.open.length)
+    page = (
+      <>
+        {head(`${open.length} Produkte warten`, 'Noch nicht bewertet')}
+        {groups.length === 0 && <p style={{ margin: 0, color: C.mute, fontSize: 15 }}>Alles bewertet.</p>}
+        {groups.map(g => (
+          <Card key={g.s.cat.id} pad="22px 28px">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <a href={`#/kategorie/${g.s.cat.id}`} style={{ display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: C.ink }}>
+                <Chip src={g.s.cat.thumb} alt="" brand={g.s.cat.brand} size={36} />
+                <h2 style={{ margin: 0, fontSize: 18, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>{g.s.cat.label}</h2>
+              </a>
+              <span style={{ fontSize: 14, color: C.mute }}>{g.s.open.length} offen</span>
+            </div>
+            {g.list.map((it, i) => <ProdRow key={it.v.n} it={it} onR={onR} onN={onN} first={i === 0} />)}
+          </Card>
+        ))}
+      </>
+    )
+  }
 
   return (
     <div className="app">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <aside className="side">
         <Logo />
-        <nav style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label="Navigation">
-          <NavBtn href="#start" label="Start" icon={<IcoHome />} active={nav === 'start'} onClick={() => sNav('start')} />
-          <NavBtn href="#produkte" label="Produkte" icon={<IcoGrid />} active={nav === 'produkte'} onClick={() => sNav('produkte')} />
-          <NavBtn href="#bestenliste" label="Bestenliste" icon={<IcoTrophy />} active={nav === 'bestenliste'} onClick={() => sNav('bestenliste')} />
-        </nav>
+        <nav style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label="Navigation">{navItems}</nav>
         <div style={{ marginTop: 'auto' }}><NavBtn href="/login" label="Sperren" icon={<IcoLock />} /></div>
       </aside>
-
-      <main className="main" id="start">
-        <div className="headrow" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', paddingBottom: 16 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ fontSize: 15, color: C.mute }}>
-              Guten Tag, Christopher
-              {sv === 'saving' && <span style={{ marginLeft: 10, color: C.openFg }}>Speichert…</span>}
-              {sv === 'saved' && <span style={{ marginLeft: 10, color: C.teal }}>✓ Gespeichert</span>}
-              {sv === 'error' && <span style={{ marginLeft: 10, color: '#b3261e' }}>Server-Speichern fehlgeschlagen (nur in diesem Browser gesichert)</span>}
-              {sv === 'nopersist' && <span style={{ marginLeft: 10, color: '#b3261e' }}>Kein dauerhafter Speicher konfiguriert (nur in diesem Browser gesichert)</span>}
-            </span>
-            <h1 className="h1" style={{ margin: 0, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.1 }}>Wie gut sind Deine Supplements?</h1>
-          </div>
-          <label className="search" style={{ display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: '0 16px', borderRadius: 14, background: '#fff', color: C.mute }}>
-            <IcoSearch />
-            <input type="search" aria-label="Produkt suchen" placeholder="Produkt suchen" value={q} onChange={e => sQ(e.target.value)}
-              style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', fontSize: 15, color: C.ink }} />
-          </label>
-        </div>
-
-        <div className="row2">
-          <section style={{ flex: '640 1 0', minWidth: 0, minHeight: 300, borderRadius: 28, background: `linear-gradient(135deg,${C.tealDark},${C.teal})`, color: '#fff', position: 'relative', padding: 36, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 24 }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 340 }}>
-              <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em', color: '#a8d8de' }}>{open.length ? 'WARTEN AUF DICH' : 'ALLES ERLEDIGT'}</span>
-              <h2 style={{ margin: 0, fontSize: 38, lineHeight: 1.1, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>
-                {open.length ? `${open.length} Produkte sind noch nicht bewertet` : 'Alle Produkte sind bewertet'}
-              </h2>
-            </div>
-            {open.length > 0 && <div><button type="button" onClick={gotoList} style={{ height: 48, padding: '0 22px', border: 'none', borderRadius: 14, background: '#fff', color: C.ink, fontSize: 15, fontWeight: 700, cursor: 'pointer' }}>Jetzt bewerten</button></div>}
-            <div className="hero-chips">
-              {open.slice(0, 3).map(it => (
-                <div key={it.cat.id + it.v.n} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 16px 8px 8px', borderRadius: 18, background: 'rgba(255,255,255,.12)', border: '1px solid rgba(255,255,255,.18)' }}>
-                  <Chip src={it.v.img} alt="" brand={it.cat.brand} size={40} />
-                  <span style={{ fontSize: 14, fontWeight: 600 }}>{it.v.n}</span>
-                  <Stars v={0} s={14} label="" />
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <Card style={{ flex: '456 1 0', minWidth: 0 }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-              <CardHead title="Übersicht" meta={`${all.length} Sorten · ${tot} bestellt`} />
-              <div style={{ display: 'flex', gap: 28, alignItems: 'flex-end' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 14, color: C.mute }}>Ø Bewertung</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 56, lineHeight: 1, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>{rated.length ? fmt(avg) : '–'}</span>
-                    <StarIcon on s={30} />
-                  </div>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flexGrow: 1, paddingBottom: 6 }}>
-                  <span style={{ fontSize: 14, fontWeight: 600 }}>{rated.length} von {all.length} bewertet</span>
-                  <div style={{ height: 8, borderRadius: 4, background: C.bg }}><div style={{ width: `${(rated.length / all.length) * 100}%`, height: 8, borderRadius: 4, background: C.teal }} /></div>
-                </div>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {(['esn', 'more'] as const).map(b => (
-                  <div key={b} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
-                      <span style={{ fontWeight: 600 }}>{BR[b].label}</span><span style={{ color: C.mute }}>{brandAvg(b) ? `Ø ${fmt(brandAvg(b))}` : '–'}</span>
-                    </div>
-                    <div style={{ height: 8, borderRadius: 4, background: C.bg }}><div style={{ width: `${(brandAvg(b) / 5) * 100}%`, height: 8, borderRadius: 4, background: C.teal }} /></div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </Card>
-        </div>
-
-        <div className="row2">
-          <Card style={{ flex: 1, minWidth: 0 }}>
-            <div id="bestenliste" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <CardHead title="Bestenliste" meta="Top 3" />
-              {top.length === 0 && <p style={{ margin: '12px 0 0', color: C.mute, fontSize: 15 }}>Noch keine Bewertungen.</p>}
-              {top.map((it, i) => (
-                <div key={it.cat.id + it.v.n} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0', borderTop: i ? `1px solid ${C.line}` : 'none' }}>
-                  <div style={{ width: 32, height: 32, flexShrink: 0, borderRadius: '50%', background: i === 0 ? C.amber : C.esnBg, color: i === 0 ? C.ink : C.esnFg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14 }}>{i + 1}</div>
-                  <Chip src={it.v.img} alt="" brand={it.cat.brand} />
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexGrow: 1, minWidth: 0 }}>
-                    <span style={{ fontSize: 15, fontWeight: 600 }}>{it.v.n}</span>
-                    <span style={{ fontSize: 13, color: C.mute }}>{it.cat.label}</span>
-                  </div>
-                  <span style={{ fontSize: 20, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>{fmt(it.stars)}</span>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          <Card style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <CardHead title="Noch nicht bewertet" meta={`${open.length} offen`} />
-              {open.length === 0 && <p style={{ margin: '12px 0 0', color: C.mute, fontSize: 15 }}>Nichts offen.</p>}
-              {cardOpen.slice(0, 3).map((it, i) => (
-                <div key={it.cat.id + it.v.n} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0', borderTop: i ? `1px solid ${C.line}` : 'none' }}>
-                  <Chip src={it.v.img} alt="" brand={it.cat.brand} />
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexGrow: 1, minWidth: 0 }}>
-                    <span style={{ fontSize: 15, fontWeight: 600 }}>{it.v.n}</span>
-                    <span style={{ fontSize: 13, color: C.mute }}>{it.cat.label}</span>
-                  </div>
-                  {it.stars > 0
-                    ? <Stars v={it.stars} s={20} on={x => onR(it.cat.id, it.v.n, x)} label={`${it.v.n} bewerten`} />
-                    : <RateInline onR={x => onR(it.cat.id, it.v.n, x)} label={`${it.v.n} bewerten`} />}
-                </div>
-              ))}
-            </div>
-          </Card>
-        </div>
-
-        <Card pad="28px 32px 32px" style={{ scrollMarginTop: 16 }}>
-          <div id="produkte" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <CardHead title="Alle Produkte" />
-              <div className="pills">{pill('all', 'Alle')}{pill('open', 'Offen')}{pill('esn', 'ESN')}{pill('more', 'MORE')}</div>
-            </div>
-            {groups.length === 0 && <p style={{ margin: 0, color: C.mute, fontSize: 15 }}>Keine Treffer.</p>}
-            <div className="groups">
-              {[colA, colB].map((col, ci) => (
-                <div key={ci} style={{ display: 'flex', flexDirection: 'column', gap: 24, minWidth: 0 }}>
-                  {col.map(g => <Group key={g.cat.id} cat={g.cat} items={g.items} onR={onR} onN={onN} forceOpen={!!ql || filter === 'open'} />)}
-                </div>
-              ))}
-            </div>
-          </div>
-        </Card>
-      </main>
-
+      <main className="main">{page}</main>
       <nav className="bnav" aria-label="Navigation">
-        <NavBtn href="#start" label="Start" icon={<IcoHome />} active={nav === 'start'} onClick={() => sNav('start')} />
-        <NavBtn href="#produkte" label="Produkte" icon={<IcoGrid />} active={nav === 'produkte'} onClick={() => sNav('produkte')} />
-        <NavBtn href="#bestenliste" label="Bestenliste" icon={<IcoTrophy />} active={nav === 'bestenliste'} onClick={() => sNav('bestenliste')} />
+        {navItems}
         <NavBtn href="/login" label="Sperren" icon={<IcoLock />} />
       </nav>
     </div>
