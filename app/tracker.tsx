@@ -508,6 +508,7 @@ export default function TrackerApp() {
   const [tab, sTab] = useState(0)
   const [q, sQ] = useState('')
   const [lim, sLim] = useState(20)
+  const [ocat, sOcat] = useState('')
   const [sv, sSv] = useState('idle')
   const [fresh, sFresh] = useState<Record<string, boolean>>({})
   const freshT = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
@@ -606,7 +607,7 @@ export default function TrackerApp() {
   let page: React.ReactNode = null
 
   if (route.v === 'home') {
-    const openAll = all.filter(i => i.stars === 0 || fresh[i.cat.id + '|' + i.v.n]).sort((a, b) => b.v.c - a.v.c)
+    const openAll = all.filter(i => (i.stars === 0 || fresh[i.cat.id + '|' + i.v.n]) && (!ocat || i.cat.id === ocat)).sort((a, b) => b.v.c - a.v.c)
     const showOpen = openAll.slice(0, lim)
     const top = [...rated].sort(byBest).slice(0, 10)
     page = (
@@ -651,7 +652,14 @@ export default function TrackerApp() {
                 ))}
               </Card>
               <Card pad="22px 24px">
-                <CardHead title="Offen" meta={openAll.length ? `${showOpen.length} von ${openAll.length}` : undefined} />
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                  <h2 style={{ margin: 0, fontSize: 20, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>Offen <span style={{ fontSize: 14, color: C.mute, fontWeight: 400, fontFamily: 'inherit' }}>{showOpen.length} von {openAll.length}</span></h2>
+                  <select aria-label="Nach Kategorie filtern" value={ocat} onChange={e => { sOcat(e.target.value); sLim(20) }}
+                    style={{ height: 34, borderRadius: 10, border: `1px solid ${C.line}`, background: '#fff', color: C.ink, fontSize: 13, fontWeight: 600, padding: '0 8px', fontFamily: 'inherit', maxWidth: 200 }}>
+                    <option value="">Alle Kategorien</option>
+                    {stats.filter(x => x.open.length > 0).map(x => <option key={x.cat.id} value={x.cat.id}>{x.cat.label} ({x.open.length})</option>)}
+                  </select>
+                </div>
                 {showOpen.length === 0 && <p style={{ color: C.mute, fontSize: 15 }}>Alles bewertet.</p>}
                 {showOpen.map((it, i) => <ProdRow key={it.cat.id + it.v.n} it={it} onR={onR} onN={onN} showCat first={i === 0} />)}
                 {openAll.length > lim && (
