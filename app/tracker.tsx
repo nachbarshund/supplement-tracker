@@ -505,7 +505,7 @@ export default function TrackerApp() {
   const [rats, sR] = useState<Record<string, Record<string, number>>>({})
   const [notes, sN] = useState<Record<string, Record<string, string>>>({})
   const [route, sRoute] = useState<Route>({ v: 'home' })
-  const [cf, sCf] = useState<'all' | 'open' | 'fav'>('all')
+  const [tab, sTab] = useState(0)
   const [q, sQ] = useState('')
   const [lim, sLim] = useState(20)
   const [sv, sSv] = useState('idle')
@@ -514,7 +514,7 @@ export default function TrackerApp() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    const on = () => { sRoute(parseRoute(location.hash)); sCf('all'); window.scrollTo(0, 0) }
+    const on = () => { sRoute(parseRoute(location.hash)); sTab(0); window.scrollTo(0, 0) }
     sRoute(parseRoute(location.hash))
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
@@ -672,8 +672,10 @@ export default function TrackerApp() {
     const s = stats.find(x => x.cat.id === route.id)!
     const cat = s.cat
     const k = (i: Item) => cat.id + '|' + i.v.n
-    const showOpen = cf === 'fav' ? [] : s.items.filter(i => i.stars === 0 || fresh[k(i)]).sort((a, b) => b.v.c - a.v.c)
-    const tiers = cf === 'open' ? [] : TIERS.filter(t => cf !== 'fav' || t.s >= 4).map(t => ({ ...t, list: s.items.filter(i => i.stars === t.s && !fresh[k(i)]).sort((a, b) => b.v.c - a.v.c) })).filter(t => t.list.length)
+    const showOpen = s.items.filter(i => i.stars === 0 || fresh[k(i)]).sort((a, b) => b.v.c - a.v.c)
+    const ratedList = s.items.filter(i => i.stars > 0 && !fresh[k(i)])
+    const cnt = (n: number) => ratedList.filter(i => i.stars === n).length
+    const list = (tab === 0 ? ratedList : ratedList.filter(i => i.stars === tab)).sort(byBest)
     page = (
       <>
         <Card pad={0} style={{ overflow: 'hidden', display: 'flex', flexWrap: 'wrap' }}>
@@ -692,30 +694,29 @@ export default function TrackerApp() {
             </div>
           </div>
         </Card>
-        <div className="ctl">
-          {pill(cf === 'all', 'Alle', () => sCf('all'))}
-          {pill(cf === 'open', `Offen (${s.open.length})`, () => sCf('open'))}
-          {pill(cf === 'fav', 'Favoriten', () => sCf('fav'))}
-        </div>
         {showOpen.length > 0 && (
           <Card pad="24px 28px">
             <CardHead title="Noch offen" meta={`${s.open.length} Sorten`} />
             {showOpen.map((it, i) => <ProdRow key={it.v.n} it={it} onR={onR} onN={onN} first={i === 0} />)}
           </Card>
         )}
-        {tiers.map(t => (
-          <Card key={t.s} pad="24px 28px">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <Stars v={t.s} s={16} label="" />
-                <h2 style={{ margin: 0, fontSize: 18, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>{t.t}</h2>
-              </div>
-              <span style={{ fontSize: 14, color: C.mute }}>{t.list.length}</span>
+        {ratedList.length > 0 && (
+          <Card pad="24px 28px">
+            <CardHead title="Bewertet" meta={`${ratedList.length} Sorten`} />
+            <div className="ctl" style={{ margin: '14px 0 4px' }} role="tablist" aria-label="Nach Sternen filtern">
+              {[0, 5, 4, 3, 2, 1].map(n => (
+                <button key={n} type="button" role="tab" aria-selected={tab === n} onClick={() => sTab(n)}
+                  style={{ height: 36, padding: '0 14px', borderRadius: 999, border: `1px solid ${tab === n ? C.ink : C.line}`, background: tab === n ? C.ink : '#fff', color: tab === n ? '#fff' : C.ink, fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  {n === 0 ? 'Alle' : <><span style={{ color: C.amber }}>{n}★</span></>}
+                  <span style={{ opacity: 0.7, fontWeight: 500 }}>{n === 0 ? ratedList.length : cnt(n)}</span>
+                </button>
+              ))}
             </div>
-            {t.list.map((it, i) => <ProdRow key={it.v.n} it={it} onR={onR} onN={onN} first={i === 0} />)}
+            {list.length === 0 && <p style={{ margin: '12px 0 0', color: C.mute, fontSize: 15 }}>Keine Produkte mit {tab} {tab === 1 ? 'Stern' : 'Sternen'}.</p>}
+            {list.map((it, i) => <ProdRow key={it.v.n} it={it} onR={onR} onN={onN} first={i === 0} />)}
           </Card>
-        ))}
-        {showOpen.length === 0 && tiers.length === 0 && <p style={{ margin: 0, color: C.mute, fontSize: 15 }}>Nichts in diesem Filter.</p>}
+        )}
+        {showOpen.length === 0 && ratedList.length === 0 && <p style={{ margin: 0, color: C.mute, fontSize: 15 }}>Keine Produkte.</p>}
       </>
     )
   }
