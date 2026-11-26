@@ -507,6 +507,7 @@ export default function TrackerApp() {
   const [route, sRoute] = useState<Route>({ v: 'home' })
   const [cf, sCf] = useState<'all' | 'open' | 'fav'>('all')
   const [q, sQ] = useState('')
+  const [lim, sLim] = useState(20)
   const [sv, sSv] = useState('idle')
   const [fresh, sFresh] = useState<Record<string, boolean>>({})
   const freshT = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
@@ -596,9 +597,8 @@ export default function TrackerApp() {
       <a key={s.cat.id} href={`#/kategorie/${s.cat.id}`} className={`navi${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.cat.e} {s.cat.label.replace(/^(ESN|More|MORE) /, '')}</span>
-          {s.open.length === 0 ? <span style={{ color: on ? '#9be3b0' : '#1c6b34' }}>✓</span> : s.rated.length > 0 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: on ? '#fff' : C.mute, fontSize: 13 }}><StarIcon on s={12} />{fmt(s.avg)}</span> : badge(s.open.length)}
+          {s.open.length === 0 ? <span style={{ color: on ? '#9be3b0' : '#1c6b34' }}>✓</span> : badge(s.open.length)}
         </div>
-        <div style={{ height: 3, borderRadius: 2, background: on ? 'rgba(255,255,255,.2)' : C.bg, marginTop: 6 }}><div style={{ width: `${s.items.length ? (s.rated.length / s.items.length) * 100 : 0}%`, height: 3, borderRadius: 2, background: on ? C.amber : C.teal }} /></div>
       </a>
     )
   }
@@ -606,9 +606,9 @@ export default function TrackerApp() {
   let page: React.ReactNode = null
 
   if (route.v === 'home') {
-    const openTop = open.filter(() => true).sort((a, b) => b.v.c - a.v.c)
-    const showOpen = all.filter(i => i.stars === 0 || fresh[i.cat.id + '|' + i.v.n]).sort((a, b) => b.v.c - a.v.c).slice(0, 6)
-    const top = [...rated].sort(byBest).slice(0, 5)
+    const openAll = all.filter(i => i.stars === 0 || fresh[i.cat.id + '|' + i.v.n]).sort((a, b) => b.v.c - a.v.c)
+    const showOpen = openAll.slice(0, lim)
+    const top = [...rated].sort(byBest).slice(0, 10)
     page = (
       <>
         <div className="headrow" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}>
@@ -630,33 +630,12 @@ export default function TrackerApp() {
           </Card>
         ) : (
           <>
-            <div className="stats">
-              <Card pad="20px 24px">
-                <span style={{ fontSize: 13, color: C.mute }}>Ø Bewertung</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 40, lineHeight: 1.2, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>{rated.length ? fmt(avg) : '–'}</span><StarIcon on s={24} />
-                </div>
-              </Card>
-              <Card pad="20px 24px">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <span style={{ fontSize: 13, color: C.mute }}>Bewertet</span>
-                  <span style={{ fontSize: 22, fontFamily: DISPLAY, fontWeight: 600 }}>{rated.length} <span style={{ color: C.mute, fontSize: 16 }}>/ {all.length}</span></span>
-                  <Progress v={rated.length} max={all.length} />
-                </div>
-              </Card>
-              <section style={{ color: '#fff', background: `linear-gradient(135deg,${C.tealDark},${C.teal})`, borderRadius: 28, padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center' }}>
-                <span style={{ fontSize: 13, color: '#a8d8de' }}>Noch offen</span>
-                <span style={{ fontSize: 22, fontFamily: DISPLAY, fontWeight: 600 }}>{openTop.length} Produkte</span>
-              </section>
-            </div>
             <div className="fgrid">
               <Card pad="22px 24px">
-                <CardHead title="Als Nächstes bewerten" meta={`${open.length} offen`} />
-                {showOpen.length === 0 && <p style={{ color: C.mute, fontSize: 15 }}>Alles bewertet.</p>}
-                {showOpen.map((it, i) => <ProdRow key={it.cat.id + it.v.n} it={it} onR={onR} onN={onN} showCat first={i === 0} />)}
-              </Card>
-              <Card pad="22px 24px">
-                <CardHead title="Bestenliste" meta="Top 5" />
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+                  <h2 style={{ margin: 0, fontSize: 20, fontFamily: DISPLAY, fontWeight: 600, letterSpacing: '-0.02em' }}>Top 10</h2>
+                  <span style={{ fontSize: 13, color: C.mute }}>bestellt · Bewertung</span>
+                </div>
                 {top.length === 0 && <p style={{ color: C.mute, fontSize: 15 }}>Noch keine Bewertungen.</p>}
                 {top.map((it, i) => (
                   <div key={it.cat.id + it.v.n} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: i ? `1px solid ${C.line}` : 'none' }}>
@@ -666,9 +645,21 @@ export default function TrackerApp() {
                       <span style={{ fontSize: 15, fontWeight: 600 }}>{it.v.n}</span>
                       <span style={{ fontSize: 13, color: C.mute }}>{it.cat.label}</span>
                     </div>
-                    <Stars v={it.stars} s={13} label="" />
+                    <span style={{ fontSize: 14, fontWeight: 600, color: C.mute, minWidth: 28, textAlign: 'right' }}>×{it.v.c}</span>
+                    <Stars v={it.stars} s={16} on={x => onR(it.cat.id, it.v.n, x)} label={`${it.v.n} bewerten`} />
                   </div>
                 ))}
+              </Card>
+              <Card pad="22px 24px">
+                <CardHead title="Offen" meta={openAll.length ? `${showOpen.length} von ${openAll.length}` : undefined} />
+                {showOpen.length === 0 && <p style={{ color: C.mute, fontSize: 15 }}>Alles bewertet.</p>}
+                {showOpen.map((it, i) => <ProdRow key={it.cat.id + it.v.n} it={it} onR={onR} onN={onN} showCat first={i === 0} />)}
+                {openAll.length > lim && (
+                  <button type="button" onClick={() => sLim(l => l + 20)}
+                    style={{ width: '100%', marginTop: 8, height: 44, borderRadius: 12, border: `1px solid ${C.line}`, background: '#fff', color: C.teal, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+                    {Math.min(20, openAll.length - lim)} weitere anzeigen
+                  </button>
+                )}
               </Card>
             </div>
           </>
